@@ -27,7 +27,7 @@ jobs:
         persist-credentials: false
 
     - name: Use NodeJS ${{ matrix.node-version }}
-      uses: actions/setup-node@v7.0.0
+      uses: actions/setup-node@v7.2.0
       with:
         node-version: ${{ matrix.node-version }}
 
