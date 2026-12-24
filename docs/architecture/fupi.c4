@@ -1,0 +1,90 @@
+// fupi's processes and what they talk to. Exported to docs/diagrams/ by `make diagrams`; see README.md in this folder.
+// Draw what is on the default branch: docs/Architecture.md is the source for the processes, topics and dependencies.
+
+specification {
+  element person {
+    style {
+      shape person
+    }
+  }
+  element system
+  element process
+  element job
+  element store {
+    style {
+      shape storage
+      color secondary
+    }
+  }
+  element broker {
+    style {
+      shape queue
+      color secondary
+    }
+  }
+}
+
+model {
+  visitor = person 'Client' {
+    description 'Shortens links through the API, or follows a short link'
+  }
+
+  fupi = system 'fupi' {
+    description 'URL shortener: one Go module, hexagonal core, one distroless image'
+
+    api = process 'API' {
+      technology 'Fiber, app/cmd'
+      description 'Identity, URL management, the public redirect GET /:code, probes and /docs'
+    }
+    migrator = process 'Migrator' {
+      technology 'golang-migrate, app/cmd/migrator'
+      description 'Applies the SQL migrations once per deploy and exits'
+    }
+    worker = process 'Worker' {
+      technology 'app/cmd/worker'
+      description 'Background jobs'
+
+      relay = job 'Outbox relay' {
+        description 'One leader, elected with an advisory lock, polls outbox_events'
+      }
+      expiry = job 'URL expiry' {
+        description 'Moves URLs past their expiry from ACTIVE to EXPIRED'
+      }
+      scanner = job 'URL scanner' {
+        description 'Checks new links with Google Safe Browsing; runs only when SAFE_BROWSING_API_KEY is set'
+      }
+    }
+
+    postgres = store 'PostgreSQL' {
+      technology 'pgx, sqlc'
+      description 'Users, URLs, and outbox_events written in the same transaction'
+    }
+    redis = store 'Redis' {
+      technology 'optional'
+      description 'Redirect cache and rate limits'
+    }
+    kafka = broker 'Kafka' {
+      technology 'franz-go'
+      description 'identity.events, url.events, url.accessed'
+    }
+  }
+
+  visitor -> fupi.api 'HTTPS'
+  fupi.api -> fupi.postgres 'state + outbox, one transaction'
+  fupi.api -> fupi.redis 'redirect cache, rate limits'
+  fupi.api -> fupi.kafka 'url.accessed, best effort'
+  fupi.migrator -> fupi.postgres 'DDL, once per deploy'
+  fupi.worker.relay -> fupi.postgres 'polls outbox_events'
+  fupi.worker.relay -> fupi.kafka 'identity.events, url.events'
+  fupi.worker.expiry -> fupi.postgres 'expire + url.expired'
+  fupi.kafka -> fupi.worker.scanner 'url.created'
+  fupi.worker.scanner -> fupi.postgres 'suspend + url_scans'
+}
+
+views {
+  view index {
+    title 'fupi: processes and dependencies'
+    include visitor, fupi.api, fupi.migrator, fupi.worker, fupi.worker.*, fupi.postgres, fupi.redis, fupi.kafka
+    autoLayout LeftRight
+  }
+}

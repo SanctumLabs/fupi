@@ -77,3 +77,7 @@ bin/fupi
 tmp/
 *.log
 .env.docker
+
+# skills:start
+/.claude/skills/archify
+# skills:end

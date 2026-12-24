@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "fupi: following a short link",
+    "locale": "en",
+    "output": "docs/diagrams/redirect.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/SanctumLabs/fupi",
+      "provider": "github",
+      "revision": "f1de865a8779fe52b045899a63c4d00e84d0f101"
+    },
+    "legend": {
+      "entries": {
+        "dashed": {
+          "label": "best effort: never delays or fails the redirect"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "visitor",
+      "type": "frontend",
+      "label": "Visitor",
+      "sublabel": "browser",
+      "sources": [
+        {
+          "path": "app/api/v1/url/router.go",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "id": "handler",
+      "type": "backend",
+      "label": "redirect",
+      "sublabel": "GET /:code",
+      "sources": [
+        {
+          "path": "app/api/v1/url/handlers.go",
+          "line": 239,
+          "end_line": 253
+        }
+      ]
+    },
+    {
+      "id": "service",
+      "type": "backend",
+      "label": "Resolve",
+      "sublabel": "url use cases",
+      "sources": [
+        {
+          "path": "app/internal/application/url/resolve.go",
+          "line": 17,
+          "end_line": 39
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "type": "database",
+      "label": "Redis",
+      "sublabel": "redirect cache",
+      "sources": [
+        {
+          "path": "app/internal/adapters/redis/redirect_cache.go",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "urls",
+      "sources": [
+        {
+          "path": "app/internal/adapters/postgres/url/url_read_datastore_adapter.go",
+          "line": 125
+        }
+      ]
+    },
+    {
+      "id": "recorder",
+      "type": "backend",
+      "label": "AccessRecorder",
+      "sublabel": "buffered queue",
+      "sources": [
+        {
+          "path": "app/internal/application/url/access.go",
+          "line": 99,
+          "end_line": 110
+        }
+      ]
+    },
+    {
+      "id": "kafka",
+      "type": "messagebus",
+      "label": "Kafka",
+      "sublabel": "url.accessed",
+      "sources": [
+        {
+          "path": "app/cmd/main.go",
+          "line": 59
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 475,
+      "label": "Resolve the code"
+    },
+    {
+      "from": 485,
+      "to": 650,
+      "label": "Record and redirect"
+    }
+  ],
+  "messages": [
+    {
+      "id": "get",
+      "from": "visitor",
+      "to": "handler",
+      "y": 180,
+      "label": "GET /:code",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "app/api/v1/url/router.go",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "id": "resolve",
+      "from": "handler",
+      "to": "service",
+      "y": 235,
+      "label": "Resolve(code)",
+      "variant": "default",
+      "citations": [
+        {
+          "path": "app/api/v1/url/handlers.go",
+          "line": 240
+        }
+      ]
+    },
+    {
+      "id": "cacheget",
+      "from": "service",
+      "to": "cache",
+      "y": 290,
+      "label": "Get(code)",
+      "variant": "default",
+      "note": "skipped when Redis is not configured",
+      "citations": [
+        {
+          "path": "app/internal/application/url/redirect_cache.go",
+          "line": 24,
+          "end_line": 29
+        }
+      ]
+    },
+    {
+      "id": "hit",
+      "from": "cache",
+      "to": "service",
+      "y": 345,
+      "label": "found, absent or miss",
+      "variant": "return",
+      "note": "found or absent answers without Postgres",
+      "citations": [
+        {
+          "path": "app/internal/application/url/redirect_cache.go",
+          "line": 33,
+          "end_line": 38
+        }
+      ]
+    },
+    {
+      "id": "fetch",
+      "from": "service",
+      "to": "db",
+      "y": 400,
+      "label": "FetchRedirectTarget(code)",
+      "variant": "default",
+      "note": "on a miss",
+      "citations": [
+        {
+          "path": "app/internal/application/url/redirect_cache.go",
+          "line": 40
+        }
+      ]
+    },
+    {
+      "id": "put",
+      "from": "service",
+      "to": "cache",
+      "y": 455,
+      "label": "Put, TTL capped at expiry",
+      "variant": "dashed",
+      "note": "or PutAbsent for an unknown code",
+      "citations": [
+        {
+          "path": "app/internal/application/url/redirect_cache.go",
+          "line": 41,
+          "end_line": 50
+        }
+      ]
+    },
+    {
+      "id": "target",
+      "from": "service",
+      "to": "handler",
+      "y": 510,
+      "label": "target, if active and unexpired",
+      "variant": "return",
+      "note": "otherwise 404, whatever the reason",
+      "citations": [
+        {
+          "path": "app/internal/application/url/resolve.go",
+          "line": 28,
+          "end_line": 37
+        },
+        {
+          "path": "app/internal/domain/url/redirect_target.go",
+          "line": 37,
+          "end_line": 45
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "from": "handler",
+      "to": "recorder",
+      "y": 565,
+      "label": "RecordAccess",
+      "variant": "dashed",
+      "note": "dropped when the buffer is full",
+      "citations": [
+        {
+          "path": "app/api/v1/url/handlers.go",
+          "line": 245,
+          "end_line": 250
+        },
+        {
+          "path": "app/internal/application/url/access.go",
+          "line": 103,
+          "end_line": 109
+        }
+      ]
+    },
+    {
+      "id": "publish",
+      "from": "recorder",
+      "to": "kafka",
+      "y": 620,
+      "label": "publish url.accessed",
+      "variant": "dashed",
+      "note": "own goroutine, 5 s timeout",
+      "citations": [
+        {
+          "path": "app/internal/application/url/access.go",
+          "line": 140
+        },
+        {
+          "path": "app/internal/application/url/access.go",
+          "line": 167
+        }
+      ]
+    },
+    {
+      "id": "found",
+      "from": "handler",
+      "to": "visitor",
+      "y": 620,
+      "label": "302 Found",
+      "variant": "return",
+      "citations": [
+        {
+          "path": "app/api/v1/url/handlers.go",
+          "line": 252
+        }
+      ]
+    }
+  ]
+}

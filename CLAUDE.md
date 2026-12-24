@@ -78,3 +78,7 @@ The five canonical triage roles, used verbatim as label strings. See `docs/agent
 ### Domain docs
 
 Single-context: `CONTEXT.md` at the repo root, ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+### Project page
+
+`.portfolio.md` is fupi's page on folio.brianlusina.com, and `docs/architecture/` holds its diagram sources. When a change makes either untrue, update them in the same pull request, run `make diagrams`, and set `lastReviewed`. See `docs/architecture/README.md`.
