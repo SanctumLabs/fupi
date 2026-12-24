@@ -21,3 +21,6 @@ include $(ROOT_DIR)/.make/ci.mk
 
 # load test commands
 include $(ROOT_DIR)/.make/loadtest.mk
+
+# architecture diagrams
+include $(ROOT_DIR)/.make/diagrams.mk
